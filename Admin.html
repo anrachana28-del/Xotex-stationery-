@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="km">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Admin Panel App</title>
+<script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore-compat.js"></script>
+<style>
+/* --- General --- */
+body { margin:0; font-family:'Khmer OS Battambang', Arial, sans-serif; background:#f0f2f5; }
+header button { background:#f44336; color:white; border:none; padding:8px 12px; border-radius:5px; cursor:pointer; }
+header button.menuToggle { display:none; background:transparent; font-size:1.5rem; }
+/* Header */
+header { display: flex; justify-content: space-between; align-items: center; background: #035677; color: white; padding: 5px 10px; position: fixed; width: 100%; top: 0; z-index: 10; box-sizing: border-box; }
+header h2 { margin: 0; font-size: clamp(1rem, 2vw, 1.5rem); }
+.header-right { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+/* Admin profile */
+.profile-container { display: flex; align-items: center; gap: 10px; cursor: pointer; max-width: 100%; }
+.profile-container img { width: clamp(30px,5vw,50px); height: clamp(30px,5vw,50px); border-radius:50%; object-fit: cover; border:2px solid #fff; box-shadow:0 2px 6px rgba(0,0,0,0.2); flex-shrink:0; }
+.profile-container span { color:white; font-weight:bold; font-size: clamp(0.8rem,1.5vw,1.2rem); max-width:150px; white-space: nowrap; overflow:hidden; text-overflow:ellipsis; }
+/* Menu button */
+.menuToggle { display: none; font-size: 1.5rem; background: transparent; color: white; border: none; cursor: pointer; }
+/* Mobile responsiveness */
+@media(max-width:768px){
+  .menuToggle { display: inline-block; }
+  .header-right { gap: 10px; justify-content: flex-end; }
+}
+.sidebar { position:fixed; left:0; top:50px; width:220px; height:100%; background:#444; color:white; padding-top:20px; transition:0.3s; }
+.sidebar ul { list-style:none; padding:0; margin:0; }
+.sidebar ul li { padding:12px 20px; cursor:pointer; }
+.sidebar ul li:hover, .sidebar ul li.active { background:#555; }
+#content { margin-left:220px; padding:70px 20px 20px 20px; }
+section { display:none; }
+section.active { display:block; }
+.card { background:white; padding:20px; border-radius:12px; box-shadow:0 4px 12px rgba(0,0,0,0.1); margin-bottom:20px; }
+input, select, button { width:100%; padding:10px; margin:5px 0; border-radius:8px; font-size:1rem; box-sizing:border-box; border:1px solid #ddd; }
+button { background:#4CAF50; color:white; border:none; cursor:pointer; transition:0.2s; font-weight:bold; }
+button:hover { background:#45a049; }
+.editBtn:hover { background:#1976D2; }
+.action-cell{ display:flex; justify-content:center; align-items:center; gap:6px; }
+.action-cell button{ width:36px; height:36px; padding:0; border-radius:8px; font-size:16px; display:flex; align-items:center; justify-content:center; }
+.editBtn{ background:#2196F3; }
+.editBtn:hover{ background:#1976D2; }
+.deleteBtn{ background:#f44336; }
+.deleteBtn:hover{ background:#d32f2f; }
+table { width:100%; border-collapse:collapse; margin-top:10px; border-radius:6px; overflow:hidden; }
+th, td { border:1px solid #ddd; padding:10px; text-align:center; }
+th { background:#4CAF50; color:white; cursor:pointer; }
+tbody tr:nth-child(even) { background:#f2f2f2; }
+.popup { display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.5); justify-content:center; align-items:center; }
+.popup .popup-content { background:white; padding:20px; border-radius:12px; width:300px; max-width:90%; }
+.popup input, .popup select { margin:5px 0; }
+@media(max-width:768px){
+  header button.menuToggle { display:inline-block; }
+  .sidebar { left:-220px; }
+  .sidebar.open { left:0; }
+  #content { margin-left:0; padding:70px 10px 20px 10px; }
+  table { display:table; min-width:100%; }
+  th, td { font-size:0.9rem; padding:8px; }
+}
+@media(max-width:400px){
+  header h2 { font-size:1rem; }
+  input, button, select { font-size:0.9rem; padding:8px; }
+}
+.modal{ display:none; position:fixed; inset:0; background:rgba(0,0,0,.5); justify-content:center; align-items:center; z-index:1000; }
+.modal-content{ background:#fff; width:90%; max-width:400px; padding:20px; border-radius:12px; }
+.modal-content input, .modal-content select{ width:100%; margin:6px 0; padding:10px; border-radius:8px; border:1px solid #ddd; }
+.modal-actions{ display:flex; gap:10px; margin-top:10px; }
+.modal-actions button{ flex:1; }
+.modal-actions .cancel{ background:#f44336; }
+</style>
+</head>
+<body>
+
+<header>
+  <h2>ផ្ទាំងគ្រប់គ្រង Admin</h2>
+  <div style="display:flex; align-items:center; gap:40px;">
+    <div id="adminProfile" class="profile-container">
+      <span id="adminName"></span>
+      <img id="adminAvatar" src="https://cdn-icons-png.flaticon.com/512/9187/9187604.png" alt="Avatar">
+    </div>
+    <button class="menuToggle" id="menuToggle">☰</button>
+  </div>
+</header>
+<!-- Admin Profile Modal -->
+<div id="adminProfileModal" class="modal">
+  <div class="modal-content">
+    <h3>Admin Profile</h3>
+
+    <label>Username:</label>
+    <input type="text" id="adminEditUsername" placeholder="Username">
+
+    <label>Avatar URL:</label>
+    <input type="text" id="adminEditAvatar" placeholder="Avatar URL">
+    <img id="adminAvatarPreview" src="" alt="Avatar Preview" style="width:60px; height:60px; border-radius:50%; margin-bottom:10px; display:block;">
+
+    <label>New Password:</label>
+    <input type="password" id="adminNewPass" placeholder="New Password">
+
+    <label>Confirm Password:</label>
+    <input type="password" id="adminConfirmPass" placeholder="Confirm Password">
+
+    <div class="modal-actions">
+      <button id="saveAdminProfile">Save</button>
+      <button id="closeAdminProfileModal" class="cancel">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<div class="sidebar" id="sidebar">
+  <ul>
+    <li data-target="usersSection" class="active">គ្រប់គ្រង Users</li>
+    <li data-target="itemsSection">គ្រប់គ្រង Items</li>
+    <li data-target="departmentsSection">គ្រប់គ្រង Departments</li>
+    <li data-target="viewUsersSection">View Users</li>
+    <li data-target="logoutSection">ចាកចេញ</li>
+  </ul>
+</div>
+
+<div id="content">
+
+<!-- Departments Section -->
+<section id="departmentsSection">
+  <h3>គ្រប់គ្រង Departments</h3>
+  <div class="card">
+    <input type="text" id="newDepartment" placeholder="ឈ្មោះ Department">
+    <button id="addDepartmentBtn">បន្ថែម Department</button>
+  </div>
+  <div class="card" style="overflow-x:auto;">
+    <table id="departmentsTable">
+      <thead>
+        <tr>
+          <th>លេខរៀង</th>
+          <th>ឈ្មោះ Department</th>
+          <th>សកម្មភាព</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </div>
+</section>
+
+<!-- Users Section -->
+<section id="usersSection" class="active">
+  <div style="display:flex; justify-content:space-between; align-items:center;">
+    <h3>បង្កើត User</h3>
+    <button id="openUserModal" style="width:auto;">＋ Add User</button>
+  </div>
+  <h3>List Users</h3>
+  <div class="card" style="overflow-x:auto;">
+    <table id="usersTable">
+      <thead>
+        <tr>
+          <th>លេខរៀង</th>
+          <th>ឈ្មោះ</th>
+          <th>តួនាទី</th>
+          <th>Department</th>
+          <th>សកម្មភាព</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </div>
+</section>
+
+<!-- User Modal -->
+<div id="userModal" class="modal">
+  <div class="modal-content">
+    <h3 id="modalTitle">បង្កើត User</h3>
+    <input type="text" id="newUsername" placeholder="ឈ្មោះអ្នកប្រើ">
+    <input type="password" id="newPassword" placeholder="លេខសម្ងាត់">
+    <select id="newUserRole">
+      <option value="user">User</option>
+      <option value="admin">Admin</option>
+    </select>
+    <select id="newUserDept">
+      <option value="">-- ជ្រើស Department --</option>
+    </select>
+    <div class="modal-actions">
+      <button id="createUserBtn">រក្សាទុក</button>
+      <button id="closeUserModal" class="cancel">បោះបង់</button>
+    </div>
+  </div>
+</div>
+
+<!-- Edit User Modal -->
+<div id="editUserPopup" class="modal">
+  <div class="modal-content">
+    <h3>Edit User</h3>
+    <input type="text" id="editUsername" placeholder="ឈ្មោះអ្នកប្រើ">
+    <select id="editUserRole">
+      <option value="user">User</option>
+      <option value="admin">Admin</option>
+    </select>
+    <select id="editUserDept">
+      <option value="">-- ជ្រើស Department --</option>
+    </select>
+    <input type="text" id="editAvatarUrl" placeholder="Avatar URL">
+    <div class="modal-actions">
+      <button id="saveEditBtn">Save Changes</button>
+      <button id="closeEditBtn" class="cancel">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- Items Section -->
+<section id="itemsSection">
+  <h3>បន្ថែម Item</h3>
+  <div class="card">
+    <input type="text" id="newItem" placeholder="ឈ្មោះ Item">
+    <button id="addItemBtn">បន្ថែម Item</button>
+  </div>
+  <h3>List Items</h3>
+  <div class="card" style="overflow-x:auto;">
+    <table id="itemsTable">
+      <thead>
+        <tr>
+          <th>លេខរៀង</th>
+          <th class="sortable" data-column="name">ឈ្មោះ</th>
+          <th>សកម្មភាព</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </div>
+</section>
+
+<!-- View Users Section -->
+<section id="viewUsersSection">
+  <h3>View All Users</h3>
+  <div class="card" style="overflow-x:auto;">
+    <table id="viewUsersTable">
+      <thead>
+        <tr>
+          <th>លេខរៀង</th>
+          <th>ឈ្មោះ</th>
+          <th>តួនាទី</th>
+          <th>Department</th>
+          <th>សកម្មភាព</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </div>
+</section>
+
+<!-- Logout Section -->
+<section id="logoutSection">
+  <div class="card">
+    <button id="logoutBtn">ចាកចេញ</button>
+  </div>
+</section>
+
+<script>
+// Firebase config
+const firebaseConfig = {
+  apiKey:"AIzaSyBhTGchcZCWrZS4-tGlFse3VXSJq_4gcWk",
+  authDomain:"xotex-stationery-request.firebaseapp.com",
+  projectId:"xotex-stationery-request",
+  storageBucket:"xotex-stationery-request.firebasestorage.app",
+  messagingSenderId:"183418153408",
+  appId:"1:183418153408:web:fe383695b39022d71e4025"
+};
+firebase.initializeApp(firebaseConfig);
+const db = firebase.firestore();
+
+// Default Admin
+// Admin Profile Modal
+const adminProfile = document.getElementById('adminProfile');
+const adminProfileModal = document.getElementById('adminProfileModal');
+const saveAdminProfile = document.getElementById('saveAdminProfile');
+const closeAdminProfileModal = document.getElementById('closeAdminProfileModal');
+const adminAvatarPreview = document.getElementById('adminAvatarPreview');
+
+adminProfile.onclick = () => {
+  if(!currentUser) return alert('No current user.');
+  adminProfileModal.style.display = 'flex';
+  document.getElementById('adminEditUsername').value = currentUser.username || '';
+  document.getElementById('adminEditAvatar').value = currentUser.avatarUrl || '';
+  adminAvatarPreview.src = currentUser.avatarUrl || 'https://cdn-icons-png.flaticon.com/512/9187/9187604.png';
+  document.getElementById('adminNewPass').value = '';
+  document.getElementById('adminConfirmPass').value = '';
+};
+
+closeAdminProfileModal.onclick = () => { adminProfileModal.style.display = 'none'; };
+adminProfileModal.addEventListener('click', e=>{ if(e.target===adminProfileModal) adminProfileModal.style.display='none'; });
+
+saveAdminProfile.onclick = async () => {
+  if(!currentUser || !currentUser.id) return alert('Current user ID missing!');
+  
+  const newUsername = document.getElementById('adminEditUsername').value.trim();
+  const newAvatar = document.getElementById('adminEditAvatar').value.trim() || 'https://cdn-icons-png.flaticon.com/512/9187/9187604.png';
+  const newPass = document.getElementById('adminNewPass').value.trim();
+  const confirmPass = document.getElementById('adminConfirmPass').value.trim();
+
+  if(!newUsername) return alert('Enter username');
+  if(newPass && newPass !== confirmPass) return alert('Passwords do not match');
+
+  const updateData = { username: newUsername, avatarUrl: newAvatar };
+  if(newPass) updateData.password = newPass;
+
+  await db.collection('users').doc(currentUser.id).update(updateData);
+
+  currentUser.username = newUsername;
+  currentUser.avatarUrl = newAvatar;
+  localStorage.setItem('currentUser', JSON.stringify(currentUser));
+
+  document.getElementById('adminName').textContent = newUsername;
+  document.getElementById('adminAvatar').src = newAvatar;
+  adminProfileModal.style.display = 'none';
+  alert('Profile updated!');
+};
+
+// Continue Users/Departments/Items JS (as before)...
+
+
+// Current User
+const currentUser = JSON.parse(localStorage.getItem('currentUser'));
+document.getElementById('adminName').textContent = currentUser?.username || 'Admin';
+document.getElementById('adminAvatar').src = currentUser?.avatarURL || 'https://cdn-icons-png.flaticon.com/512/9187/9187604.png';
+
+// Sidebar
+const sidebar = document.getElementById('sidebar');
+document.querySelectorAll('.sidebar ul li').forEach(li=>{
+  li.addEventListener('click',()=>{
+    document.querySelectorAll('section').forEach(sec=>sec.classList.remove('active'));
+    document.querySelectorAll('.sidebar ul li').forEach(l=>l.classList.remove('active'));
+    li.classList.add('active');
+    const target = li.dataset.target;
+    if(target && document.getElementById(target)) document.getElementById(target).classList.add('active');
+    if(window.innerWidth<=768) sidebar.classList.remove('open');
+  });
+});
+document.getElementById('menuToggle').addEventListener('click',()=>{ sidebar.classList.toggle('open'); });
+
+// Logout
+document.getElementById('logoutBtn').addEventListener('click', ()=>{
+  localStorage.removeItem('currentUser');
+  location.href='Login.html';
+});
+
+// Departments
+const departmentsTableBody = document.querySelector('#departmentsTable tbody');
+const newDeptInput = document.getElementById('newDepartment');
+document.getElementById('addDepartmentBtn').addEventListener('click', async()=>{
+  const name = newDeptInput.value.trim();
+  if(!name) return alert('សូមបញ្ចូលឈ្មោះ Department');
+  await db.collection('departments').add({name, createdAt: firebase.firestore.FieldValue.serverTimestamp()});
+  newDeptInput.value='';
+});
+
+// Users Table
+const usersTableBody = document.querySelector('#usersTable tbody');
+const viewUsersTableBody = document.querySelector('#viewUsersTable tbody');
+let editUserId = null;
+
+// Live Departments for dropdown
+let departmentsMap = {};
+function updateDeptDropdown(snapshot){
+  const deptOptions = [`<option value="">-- ជ្រើស Department --</option>`];
+  departmentsMap={};
+  snapshot.forEach(doc=>{
+    departmentsMap[doc.id]=doc.data().name;
+    deptOptions.push(`<option value="${doc.id}">${doc.data().name}</option>`);
+  });
+  document.getElementById('newUserDept').innerHTML = deptOptions.join('');
+  document.getElementById('editUserDept').innerHTML = deptOptions.join('');
+}
+db.collection('departments').orderBy('name').onSnapshot(updateDeptDropdown);
+
+// Live Departments Table
+db.collection('departments').orderBy('createdAt').onSnapshot(snapshot=>{
+  departmentsTableBody.innerHTML='';
+  let i=1;
+  snapshot.forEach(doc=>{
+    const data = doc.data();
+    const tr = document.createElement('tr');
+    tr.innerHTML=`<td>${i++}</td><td>${data.name}</td><td class="action-cell"><button class="deleteBtn">🗑️</button></td>`;
+    tr.querySelector('.deleteBtn').onclick = async()=>{ if(confirm('លុប Department?')) await db.collection('departments').doc(doc.id).delete(); };
+    departmentsTableBody.appendChild(tr);
+  });
+});
+
+// Users Live Table
+function renderUsers(snapshot){
+  usersTableBody.innerHTML=''; viewUsersTableBody.innerHTML='';
+  let i=1;
+  snapshot.forEach(doc=>{
+    const data = doc.data();
+    const deptName = departmentsMap[data.departmentId] || '';
+    [usersTableBody, viewUsersTableBody].forEach(table=>{
+      const tr = document.createElement('tr');
+      tr.innerHTML=`<td>${i}</td><td>${data.username}</td><td>${data.role}</td><td>${deptName}</td><td class="action-cell"><button class="editBtn">✏️</button><button class="deleteBtn">🗑️</button></td>`;
+      tr.querySelector('.deleteBtn').onclick = async()=>{ await db.collection('users').doc(doc.id).delete(); };
+      tr.querySelector('.editBtn').onclick=()=>{
+        editUserId = doc.id;
+        document.getElementById('editUsername').value=data.username;
+        document.getElementById('editUserRole').value=data.role;
+        document.getElementById('editUserDept').value=data.departmentId||'';
+        document.getElementById('editAvatarUrl').value=data.avatarUrl||'';
+        document.getElementById('editUserPopup').style.display='flex';
+      };
+      table.appendChild(tr);
+    });
+    i++;
+  });
+}
+db.collection('users').onSnapshot(renderUsers);
+
+// Create User
+document.getElementById('createUserBtn').addEventListener('click', async()=>{
+  const username = document.getElementById('newUsername').value.trim();
+  const password = document.getElementById('newPassword').value.trim();
+  const role = document.getElementById('newUserRole').value;
+  const deptId = document.getElementById('newUserDept').value;
+  if(!username||!password) return alert('Enter username & password');
+  const snapshot = await db.collection('users').where('username','==',username).get();
+  if(!snapshot.empty) return alert('User exists!');
+  await db.collection('users').add({username,password,role,avatarUrl:'https://i.pravatar.cc/100', departmentId:deptId});
+  document.getElementById('newUsername').value=''; document.getElementById('newPassword').value=''; document.getElementById('newUserRole').value='user'; document.getElementById('newUserDept').value='';
+  document.getElementById('userModal').style.display='none';
+});
+
+// User Modal
+const userModal = document.getElementById('userModal');
+document.getElementById('openUserModal').onclick=()=>{ userModal.style.display='flex'; };
+document.getElementById('closeUserModal').onclick=()=>{ userModal.style.display='none'; };
+userModal.addEventListener('click', e=>{ if(e.target===userModal) userModal.style.display='none'; });
+
+// Edit User Modal
+const editUserPopup = document.getElementById('editUserPopup');
+document.getElementById('closeEditBtn').onclick=()=>{ editUserPopup.style.display='none'; };
+document.getElementById('saveEditBtn').onclick=async()=>{
+  const username = document.getElementById('editUsername').value.trim();
+  const role = document.getElementById('editUserRole').value;
+  const deptId = document.getElementById('editUserDept').value;
+  const avatarUrl = document.getElementById('editAvatarUrl').value.trim()||'https://i.pravatar.cc/100';
+  if(!username) return alert('Enter username');
+  if(editUserId){
+    await db.collection('users').doc(editUserId).update({username,role,avatarUrl,departmentId:deptId});
+    editUserPopup.style.display='none';
+  }
+};
+
+// Items Table
+const itemsTableBody = document.querySelector('#itemsTable tbody');
+let itemsArray=[], sortAsc=true;
+document.getElementById('addItemBtn').addEventListener('click', async()=>{
+  const item = document.getElementById('newItem').value.trim();
+  if(!item) return;
+  await db.collection('items').add({name:item});
+  document.getElementById('newItem').value='';
+});
+db.collection('items').onSnapshot(snapshot=>{
+  itemsArray=[];
+  snapshot.forEach(doc=>itemsArray.push({id:doc.id,name:doc.data().name}));
+  renderItemsTable();
+});
+function renderItemsTable(){
+  const sorted = itemsArray.sort((a,b)=>sortAsc?a.name.localeCompare(b.name,'km'):b.name.localeCompare(a.name,'km'));
+  itemsTableBody.innerHTML='';
+  sorted.forEach((item,i)=>{
+    const tr = document.createElement('tr');
+    tr.innerHTML=`<td>${i+1}</td><td>${item.name}</td><td><button class="deleteBtn">លុប</button></td>`;
+    tr.querySelector('.deleteBtn').onclick=async()=>{ await db.collection('items').doc(item.id).delete(); };
+    itemsTableBody.appendChild(tr);
+  });
+}
+document.querySelectorAll('#itemsTable th.sortable').forEach(th=>{ th.addEventListener('click',()=>{ sortAsc=!sortAsc; renderItemsTable(); }); });
+
+</script>
+</body>
+</html>

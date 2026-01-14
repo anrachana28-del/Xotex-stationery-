@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="km">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>User Page</title>
+<script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore-compat.js"></script>
+<style>
+body { font-family: Arial; background:#f5f5f5; padding:20px; }
+.container { max-width:500px; margin:auto; }
+h2 { text-align:center; }
+#itemsList li { background:white; margin:5px 0; padding:10px; border-radius:5px; box-shadow:0 2px 5px rgba(0,0,0,0.1);}
+button { background:#f44336; color:white; padding:10px; border:none; border-radius:5px; cursor:pointer; margin-bottom:10px;}
+button:hover { background:#d32f2f; }
+</style>
+</head>
+<body>
+
+<div class="container">
+<h2>Welcome User</h2>
+<button id="logoutBtn">Logout</button>
+<h3>Items List</h3>
+<ul id="itemsList"></ul>
+</div>
+
+<script>
+const firebaseConfig = {
+  apiKey: "AIzaSyBhTGchcZCWrZS4-tGlFse3VXSJq_4gcWk",
+  authDomain: "xotex-stationery-request.firebaseapp.com",
+  projectId: "xotex-stationery-request",
+  storageBucket: "xotex-stationery-request.firebasestorage.app",
+  messagingSenderId: "183418153408",
+  appId: "1:183418153408:web:fe383695b39022d71e4025",
+  measurementId: "G-JJ0C6VNC67"
+};
+firebase.initializeApp(firebaseConfig);
+const db = firebase.firestore();
+
+const currentUser = JSON.parse(localStorage.getItem('currentUser')||'null');
+if(!currentUser) location.href='Login.html';
+
+// Logout
+document.getElementById('logoutBtn').addEventListener('click', ()=>{
+    localStorage.removeItem('currentUser');
+    location.href='Login.html';
+});
+
+const itemsList = document.getElementById('itemsList');
+db.collection('items').onSnapshot(snapshot=>{
+    itemsList.innerHTML='';
+    snapshot.forEach(doc=>{
+        const data = doc.data();
+        const li = document.createElement('li');
+        li.textContent = data.name;
+        itemsList.appendChild(li);
+    });
+});
+</script>
+
+</body>
+</html>
